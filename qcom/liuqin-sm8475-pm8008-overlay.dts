@@ -19,6 +19,7 @@
 
 #include "audio/liuqin-audio.dtsi"
 #include "camera/liuqin-sm8475-camera-sensor.dtsi"
+#include "display/display/liuqin-sde-display-mtp.dtsi"
 
 / {
 	model = "Liuqin based on Qualcomm Technologies, Inc SM8475";
