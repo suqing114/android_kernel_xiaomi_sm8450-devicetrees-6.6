@@ -607,6 +607,7 @@ _platform_map = {
             {"name": "cupid-sm8450-pm8008-overlay.dtbo", "soc": "waipio"},
             {"name": "zeus-sm8450-pm8008-overlay.dtbo", "soc": "waipio"},
             {"name": "diting-sm8475-pm8008-overlay.dtbo", "soc": "cape"},
+            {"name": "liuqin-sm8475-pm8008-overlay.dtbo", "soc": "cape"},
             {"name": "mayfly-sm8475-pm8008-overlay.dtbo", "soc": "cape"},
             {"name": "mondrian-sm8475-pm8008-overlay.dtbo", "soc": "cape"},
             {"name": "thor-sm8475-pm8008-overlay.dtbo", "soc": "cape"},

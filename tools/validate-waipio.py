@@ -162,6 +162,109 @@ def check_bindings(path, adsp_span=None):
     check_camera_iova(path, nodes)
 
 
+
+def check_liuqin(path, overlay):
+    nodes = read_nodes(path)
+    symbols = nodes['/__symbols__']
+
+    def require(condition, message):
+        if not condition:
+            raise ValueError(f'{path}: liuqin {message}')
+
+    def target(name):
+        return symbols[name].rstrip(b'\0').decode()
+
+    def cells(properties, name):
+        data = properties[name]
+        return struct.unpack('>' + 'I' * (len(data) // 4), data)
+
+    selection = read_nodes(overlay)['']
+    require(cells(selection, 'qcom,board-id') == (0x10008, 0), 'board ID changed')
+    require(cells(selection, 'xiaomi,miboard-id') == (0x10, 0), 'Mi board ID changed')
+    for label in ['mpss_mem', 'modem_pas']:
+        require(nodes[target(label)].get('status') == b'disabled\0',
+                f'{label} is enabled on a Wi-Fi-only tablet')
+
+    aliases = nodes['/aliases']
+    for bus, label, amplifiers in [
+        ('i2c15', 'qupv3_se15_i2c', {'43': b'TL\0', '40': b'TR\0'}),
+        ('i2c17', 'qupv3_se17_i2c', {'40': b'BR\0', '41': b'BL\0'}),
+    ]:
+        parent = target(label)
+        require(aliases[bus].rstrip(b'\0').decode() == parent,
+                f'{bus} no longer matches the audio component names')
+        for address, prefix in amplifiers.items():
+            amp = nodes[parent + '/cs35l41@' + address]
+            require(amp.get('sound-name-prefix') == prefix,
+                    f'{bus}-{address} speaker position changed')
+
+    adc = nodes[target('pmk8350_adc_tm')]
+    require(len(cells(adc, 'io-channels')) == 16,
+            'ADC7 thermal channel cells do not match the eight inputs')
+    for channel in ['skin', 'flash', 'quiet', 'lcd']:
+        sensor = nodes[target('pmk8350_vadc') + '/pm8350_' + channel + '_therm']
+        value = cells(sensor, 'reg')
+        require(len(value) == 1 and value[0] >> 8 == 1,
+                f'{channel} thermistor lost PM8350 SID 1')
+
+    camera = nodes[target('soc') + '/qcom,cam-res-mgr']
+    tlmm, = cells(nodes[target('tlmm')], 'phandle')
+    require(cells(camera, 'shared-pinctrl-gpios') == (tlmm, 126, 0, tlmm, 102, 0),
+            'camera MCLK and reset must resolve through TLMM')
+    fpc = nodes[target('soc') + '/fingerprint_fpc']
+    require(fpc.get('compatible') == b'fpc,fpc1552\0',
+            'fingerprint compatible does not select the FPC1552 OF profile')
+    panels = [nodes[target(label)] for label in [
+        'dsi_m81_36_02_0a_dualdsi_dsc_lcd_video',
+        'dsi_m81_42_02_0b_dualdsi_dsc_lcd_video',
+    ]]
+    for panel in panels:
+        require(cells(panel, 'qcom,mdss-pan-physical-width-dimension') == (148,) and
+                cells(panel, 'qcom,mdss-pan-physical-height-dimension') == (237,),
+                'M81 physical dimensions must be in millimetres')
+        require(cells(panel, 'mi,dfps-min-latch-delay-us') == (2000,),
+                'M81 timing latch minimum changed')
+        rates = cells(panel, 'qcom,dsi-supported-dfps-list')
+        require(set(rates) == {30, 48, 50, 60, 90, 120, 144},
+                'M81 refresh-rate list changed')
+        for name in ['mi,dfps-vfp', 'mi,dfps-hfp']:
+            porches = cells(panel, name)
+            require(len(porches) == 2 * len(rates) and
+                    set(porches[::2]) == set(rates),
+                    f'{name} does not cover every advertised mode')
+        for rate in rates:
+            name = f'mi,mdss-dsi-fps-{rate}-command'
+            packets = panel.get(name, b'')
+            count = 0
+            while len(packets) >= 7:
+                size = int.from_bytes(packets[5:7], 'big') + 7
+                require(size <= len(packets), f'{rate} Hz command packet is truncated')
+                packets = packets[size:]
+                count += 1
+            require(not packets and count == 3,
+                    f'{rate} Hz pen synchronization commands are incomplete')
+            require(panel.get(name + '-state') == b'dsi_lp_mode\0',
+                    f'{rate} Hz pen commands must use low power command transfer')
+        require(panel.get('mi,dsc-rc-profile') == b'nt37705\0',
+                'M81 DSC profile differs from the compared PPS')
+        require(panel.get('mi,touch-gesture-supply') == b'iovdd\0vsp\0vsn\0',
+                'M81 touch gesture supplies must preserve I/O and both LCD biases')
+        require(panel.get('qcom,mdss-dsi-bl-pmic-control-type') == b'bl_ctrl_wled\0',
+                'panel does not use the standard raw backlight')
+    backlight = nodes[target('backlight')]
+    require(backlight.get('compatible') == b'kinetic,ktz8866\0',
+            'KTZ8866 compatible is not consumed by the 6.6 driver')
+    require(cells(backlight, 'current-num-sinks') == (6,),
+            'backlight sink mask does not match the old nonzero 0x7f enable')
+    levels = cells(backlight, 'brightness-levels')
+    require(len(levels) == 4096 and levels[0] == 0 and levels[-1] == 2047,
+            'backlight table does not map the full 12-bit range to 11-bit PWM')
+    for supply, label in [('vddpos-supply', 'display_panel_vsp'),
+                          ('vddneg-supply', 'display_panel_vsn')]:
+        require(backlight[supply] == nodes[target(label)]['phandle'],
+                f'backlight {supply} is not shared with the display regulator')
+
+
 def check_camera_iova(path, nodes):
     handles = {int.from_bytes(p['phandle'], 'big'): name
                for name, p in nodes.items() if 'phandle' in p}
@@ -291,8 +394,8 @@ def check_cape(path, base):
 
 groups = (
     (['waipio', 'waipio-v2'], 'sm8450', ['zeus', 'cupid']),
-    (cape_ids, 'sm8475', ['diting', 'mayfly', 'mondrian', 'thor', 'unicorn',
-                         'zizhan']),
+    (cape_ids, 'sm8475', ['diting', 'liuqin', 'mayfly', 'mondrian', 'thor',
+                         'unicorn', 'zizhan']),
     (['ukee'], 'sm7475', ['marble']),
 )
 names = [base for bases, _, _ in groups for base in bases]
@@ -320,6 +423,8 @@ for base, soc, boards in ((base, soc, boards) for bases, soc, boards in groups f
                 check_bindings(combined, adsp_span)
                 if base in cape_ids:
                     check_cape(combined, base)
+                if board == 'liuqin':
+                    check_liuqin(combined, overlay)
                 if board == 'zeus' and args.zeus_baseline_dtb:
                     print('Zeus baseline:', check_zeus_baseline(combined, args.zeus_baseline_dtb))
             except ValueError as error:

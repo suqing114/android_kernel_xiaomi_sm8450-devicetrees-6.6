@@ -295,6 +295,7 @@ CAPE_BASE_DTB += cape.dtb cape-v2.dtb capep.dtb
 
 CAPE_BOARDS += \
 		diting-sm8475-pm8008-overlay.dtbo \
+		liuqin-sm8475-pm8008-overlay.dtbo \
 		mayfly-sm8475-pm8008-overlay.dtbo \
 		mondrian-sm8475-pm8008-overlay.dtbo \
 		thor-sm8475-pm8008-overlay.dtbo \
