@@ -18,6 +18,7 @@
 };
 
 #include "audio/liuqin-audio.dtsi"
+#include "camera/liuqin-sm8475-camera-sensor.dtsi"
 
 / {
 	model = "Liuqin based on Qualcomm Technologies, Inc SM8475";
