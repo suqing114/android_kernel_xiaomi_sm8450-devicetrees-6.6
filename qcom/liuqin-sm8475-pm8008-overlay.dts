@@ -17,6 +17,8 @@
 	status = "disabled";
 };
 
+#include "audio/liuqin-audio.dtsi"
+
 / {
 	model = "Liuqin based on Qualcomm Technologies, Inc SM8475";
 	compatible = "qcom,cape-mtp", "qcom,cape", "qcom,mtp";
