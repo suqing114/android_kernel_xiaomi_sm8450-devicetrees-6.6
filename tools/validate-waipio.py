@@ -267,14 +267,36 @@ def check_zeus_baseline(path, baseline):
     return {'regulators': len(old), 'fixed_reservations': len(old_memory)}
 
 
-waipio_boards = ['zeus', 'cupid']
-cape_boards = ['diting', 'mayfly', 'mondrian', 'thor', 'unicorn', 'zizhan']
-names = (
-    ['waipio', 'waipio-v2', 'cape', 'ukee']
-    + [board + '-sm8450-pm8008-overlay' for board in waipio_boards]
-    + [board + '-sm8475-pm8008-overlay' for board in cape_boards]
-    + ['marble-sm7475-pm8008-overlay']
+cape_ids = {
+    'cape': (530, b'qcom,cape\0'),
+    'cape-v2': (540, b'qcom,cape-v2\0qcom,cape\0'),
+    'capep': (531, b'qcom,capep\0qcom,cape\0'),
+}
+
+
+def check_cape(path, base):
+    nodes = read_nodes(path)
+    soc_id, compatible = cape_ids[base]
+    root = nodes['']
+    if root.get('qcom,msm-id') != struct.pack('>2I', soc_id, 0x10000):
+        raise ValueError(f'{path}: incorrect {base} bootloader SoC ID')
+    if root.get('compatible') != compatible:
+        raise ValueError(f'{path}: incorrect {base} root compatible for PD mapper')
+    if base == 'capep':
+        ipa = nodes['/__symbols__']['ipa_hw'].rstrip(b'\0').decode()
+        for node in ['/soc/qcom,rmnet-ipa', ipa]:
+            if nodes[node].get('status') != b'disabled\0':
+                raise ValueError(f'{path}: {node} is enabled on CapeP')
+
+
+groups = (
+    (['waipio', 'waipio-v2'], 'sm8450', ['zeus', 'cupid']),
+    (cape_ids, 'sm8475', ['diting', 'mayfly', 'mondrian', 'thor', 'unicorn',
+                         'zizhan']),
+    (['ukee'], 'sm7475', ['marble']),
 )
+names = [base for bases, _, _ in groups for base in bases]
+names += [f'{board}-{soc}-pm8008-overlay' for _, soc, boards in groups for board in boards]
 failed = False
 for name, status, error in concurrent.futures.ThreadPoolExecutor().map(build, names):
     print(name, 'FAIL' if status else 'PASS', error)
@@ -283,10 +305,10 @@ if failed:
     sys.exit(1)
 results = []
 adsp_span = firmware_span(args.adsp_metadata) if args.adsp_metadata else None
-for base in ['waipio', 'waipio-v2', 'cape', 'ukee']:
-    boards = ['marble'] if base == 'ukee' else cape_boards if base == 'cape' else waipio_boards
+for base in cape_ids:
+    check_cape(out/f'{base}.dtb', base)
+for base, soc, boards in ((base, soc, boards) for bases, soc, boards in groups for base in bases):
     for board in boards:
-        soc = 'sm7475' if base == 'ukee' else 'sm8475' if base == 'cape' else 'sm8450'
         overlay = out/f'{board}-{soc}-pm8008-overlay.dtbo'
         combined = out/f'{base}-{board}.dtb'
         proc = subprocess.run([args.fdtoverlay, '-i', str(out/(base+'.dtb')), '-o', str(combined), str(overlay)], capture_output=True, text=True)
@@ -296,6 +318,8 @@ for base in ['waipio', 'waipio-v2', 'cape', 'ukee']:
         if not proc.returncode:
             try:
                 check_bindings(combined, adsp_span)
+                if base in cape_ids:
+                    check_cape(combined, base)
                 if board == 'zeus' and args.zeus_baseline_dtb:
                     print('Zeus baseline:', check_zeus_baseline(combined, args.zeus_baseline_dtb))
             except ValueError as error:

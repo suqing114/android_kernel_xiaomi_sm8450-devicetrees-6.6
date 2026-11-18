@@ -599,6 +599,8 @@ _platform_map = {
             {"name": "waipio.dtb", "soc": "waipio"},
             {"name": "waipio-v2.dtb", "soc": "waipio"},
             {"name": "cape.dtb", "soc": "cape"},
+            {"name": "cape-v2.dtb", "soc": "cape"},
+            {"name": "capep.dtb", "soc": "cape", "apq": True},
             {"name": "ukee.dtb", "soc": "ukee"},
         ],
         "dtbo_list": [
