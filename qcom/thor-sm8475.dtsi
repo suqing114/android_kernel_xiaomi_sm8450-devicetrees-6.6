@@ -844,6 +844,7 @@
 };
 
 &battery_charger {
+	xiaomi,wireless-reverse-charging;
 	mi,support-soc-update;
 	qcom,shutdown-voltage = <3350>;
 };

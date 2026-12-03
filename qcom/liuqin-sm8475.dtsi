@@ -2942,6 +2942,7 @@
 };
 
 &battery_charger {
+	xiaomi,side-pen-charging;
 	qcom,shutdown-voltage = <3350>;
 };
 

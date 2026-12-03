@@ -105,8 +105,16 @@ def read_nodes(path):
     return nodes
 
 
-def check_bindings(path, adsp_span=None):
+def check_bindings(path, board, adsp_span=None):
     nodes = read_nodes(path)
+    charger_path = nodes['/__symbols__']['battery_charger'].rstrip(b'\0').decode()
+    charger = nodes[charger_path]
+    for prop, expected in [
+        ('xiaomi,side-pen-charging', board == 'liuqin'),
+        ('xiaomi,wireless-reverse-charging', board in {'cupid', 'mayfly', 'thor', 'unicorn', 'zeus'}),
+    ]:
+        if (prop in charger) != expected:
+            raise ValueError(f'{path}: expected {prop} to be {"present" if expected else "absent"}')
     phandles = {int.from_bytes(properties['phandle'], 'big'): properties
                 for properties in nodes.values() if 'phandle' in properties}
     for name, properties in nodes.items():
@@ -420,7 +428,7 @@ for base, soc, boards in ((base, soc, boards) for bases, soc, boards in groups f
         binding_error = ''
         if not proc.returncode:
             try:
-                check_bindings(combined, adsp_span)
+                check_bindings(combined, board, adsp_span)
                 if base in cape_ids:
                     check_cape(combined, base)
                 if board == 'liuqin':

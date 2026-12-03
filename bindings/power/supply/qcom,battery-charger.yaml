@@ -17,7 +17,17 @@ description: |
 
 properties:
   compatible:
-    const: qcom,battery-charger
+    enum:
+      - qcom,battery-charger
+      - qcom,waipio-battery-charger
+
+  xiaomi,wireless-reverse-charging:
+    description: The board supports charging other devices with its reverse wireless charging coil.
+    type: boolean
+
+  xiaomi,side-pen-charging:
+    description: The charger firmware supports a side-mounted stylus charger and its Hall sensors.
+    type: boolean
 
   qcom,thermal-mitigation:
     description: |
